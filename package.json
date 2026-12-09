@@ -1,0 +1,10 @@
+{
+  "name": "offer-companion-for-chase",
+  "version": "0.9.2",
+  "private": true,
+  "description": "Chrome extension for activating and cataloging Chase and American Express offers",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "check": "node --check extension/chase-session.js && node --check extension/panel.js && node --check extension/rewards.js && node --check extension/dashboard.js && node --check extension/background.js && node --check extension/runner.js && node --check extension/popup.js && node --check extension/catalog.js && node --check extension/site-offers.js && node --check extension/amex-inspect.js && node --check extension/amex-catalog.js && node --check extension/amex-runner.js"
+  }
+}

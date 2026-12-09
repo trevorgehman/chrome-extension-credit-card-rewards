@@ -1,0 +1,90 @@
+<!doctype html><meta charset="utf-8"><title>Chase All → Not added regression fixture</title>
+<style>
+html,body{height:100%;margin:0}body{overflow-x:hidden;overflow-y:auto;font:16px sans-serif}header{padding:20px;background:#eef}button,label{padding:12px;display:inline-block}.hidden{display:none}
+#report{position:fixed;right:8px;bottom:8px;background:white;border:2px solid #333;max-width:450px;max-height:260px;overflow:auto;z-index:20;padding:12px}
+[data-testid=categoryOffersSectionContainer]{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px}
+a[role=button]{display:block;border:1px solid #777;min-height:180px;padding:12px}h1{margin:16px}
+html.nested #viewport{margin:50px 0;height:500px;overflow:auto;border:2px solid #888}
+</style>
+<pre id="report" aria-live="polite">Running synthetic offers…</pre><section id="viewport"><main></main></section>
+<script src="../../extension/catalog.js"></script><script src="../../extension/chase-session.js"></script>
+<script>
+// Synthetic DOM only. Uses the actual runner, catalog parser and session handler.
+// No bank requests, bank accounts, credentials or extension storage.
+const params=new URLSearchParams(location.search),mode=params.get('mode') || 'quick';
+document.documentElement.className=params.get('layout') || 'plain';
+const main=document.querySelector('main'),report=document.querySelector('#report'),viewport=document.querySelector('#viewport');
+const home='#/dashboard/merchantOffers/offer-hub',category='#/dashboard/merchantOffers/offerCategoriesPage';
+const cards=[[],Array.from({length:18},(_,i)=>({id:`FIGG:1-${i}`,merchant:`Example store ${i}`,added:params.has('allAdded') || (i!==0 && i!==17)})),Array.from({length:5},(_,i)=>({id:`CDLX:2-${i}`,merchant:`Sample shop ${i}`,added:params.has('allAdded') || i!==4}))];
+const names=['Empty account','Synthetic card A','Synthetic card B'];
+let account=0,expanded=false,hash=home+'?accountId=test0',detail=null,tick=0,scrolls=0,limit=params.has('lazy')?3:Infinity;
+let reads=0,activations=0,unexpectedReads=0,filterChanges=0,finished=false,pickerRacePending=false,pickerLoading=false,pickerDismissals=0;
+const messages=[],catalog=[],filters=new Set(['Added to card','Online']),actions=[];
+const nativeScrollIntoView=Element.prototype.scrollIntoView;
+let offerScrolls=0;
+Element.prototype.scrollIntoView=function(...args){if(this.matches('[data-testid="commerce-tile"]'))offerScrolls++;return nativeScrollIntoView.apply(this,args);};
+const fakeLocation={protocol:'https:',hostname:'secure.chase.com',origin:'https://secure.chase.com',pathname:'/web/auth/dashboard',
+ get hash(){return hash;},set hash(value){if(params.has('pickerRace') && hash.split('?')[0]===category && value.split('?')[0]===home)pickerRacePending=true;hash=value;detail=null;limit=params.has('lazy')?3:Infinity;render();},get href(){return this.origin+this.pathname+hash;}};
+const path=()=>hash.split('?')[0];
+const filtered=()=>cards[account].filter(o=>!filters.has('Online') && (!filters.has('Not added') || !o.added) && (!filters.has('Added to card') || o.added));
+function tile(o,index,total){
+ const a=document.createElement('a');a.role='button';a.id=o.id;a.dataset.testid='commerce-tile';
+ a.setAttribute('aria-label',`${index+1} of ${total} ${o.merchant} 5% cash back ${o.added?'Success Added':'Add offer'}`);
+ a.innerHTML=`<span class="titleTagVariant2Container">${o.merchant}</span><br><span class="subtitleTagVariant2Container">5% cash back</span>`;
+ a.onclick=()=>{actions.push({action:o.added?'read':'add',account,id:o.id});reads++;if(o.added && mode==='quick')unexpectedReads++;if(!o.added)activations++;o.added=true;detail=o;hash=`#/dashboard/merchantOffers/offer-activated/${o.id}?accountId=test${account}`;render();};
+ return a;
+}
+function render(){
+ main.replaceChildren();
+ if(detail){main.innerHTML=`<div class="offerDetailsPageTemplateContainer"><h1>${detail.merchant}</h1><h2>Success</h2><h2>Added to card</h2><p>Earn 5% cash back when you spend at least $10 online at example.com.</p></div>`;return;}
+ if(path()===home){
+  main.innerHTML=`<header><button data-testid="${params.has('sheet')?'account-selector-trigger':'select-credit-card-account'}" aria-controls="menu" aria-expanded="${expanded}">${names[account]}</button></header>`;
+  main.querySelector('button').onclick=()=>{
+   expanded=!expanded;
+   if(expanded && pickerRacePending){pickerRacePending=false;pickerLoading=true;pickerDismissals++;
+    // The button mounts, then a delayed home transition discards its sheet
+    // before the options can mount (the reported failure's likely race).
+    setTimeout(()=>{expanded=false;pickerLoading=false;hash+='&settled=true';render();},45);
+   }
+   render();
+  };
+  if(expanded && !pickerLoading){const sheet=document.createElement('div');sheet.dataset.testid='account-selector-sheet';sheet.innerHTML='<button aria-label="Select here to close.">Close</button>';sheet.firstChild.onclick=()=>{expanded=false;render();};
+   const menu=document.createElement('ul');menu.id='menu';menu.role='listbox';menu.setAttribute('aria-label','account-list');menu.setAttribute('aria-labelledby','select-credit-card-account-label');
+   names.forEach((name,i)=>{const opt=document.createElement('li');opt.role='option';opt.dataset.testid=`${params.has('sheet')?'account-option':'user-account-option'}-${i}`;opt.setAttribute('aria-selected',String(i===account));opt.textContent=name;opt.onclick=()=>{account=i;expanded=false;fakeLocation.hash=home+'?accountId=test'+i;};menu.append(opt);});
+   if(params.has('sheet')){sheet.append(menu);main.append(sheet);}else main.append(menu);
+  }
+  if(!cards[account].length){const empty=document.createElement('div');empty.className='offerHubCarouselGridSection';empty.innerHTML='<section class="no-offers-section"><div class="no-offers-section__title"><h2>Your offers are on the way</h2></div><h3 data-testid="no-offers-content-heading">How offers work</h3></section>';main.append(empty);}
+  else {const grid=document.createElement('div');grid.dataset.testid='grid-items-container';cards[account].slice(0,3).forEach((o,i)=>grid.append(tile(o,i,cards[account].length)));main.append(grid);}
+  return;
+ }
+ if(path()===category){
+  main.innerHTML='<h1>All</h1><div class="filterAndGridSectionContainer"><div data-testid="filter-checkbox"></div><div class="filterCountAndSortContainer"><span role="heading"></span></div><div data-testid="categoryOffersSectionContainer"></div></div><div data-testid="error-banner" class="hidden">Synthetic hidden error banner</div>';
+  const filterRoot=main.querySelector('[data-testid="filter-checkbox"]');
+  for(const name of ['Added to card','Not added','Online','In-store','merchantname-A-F']){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.dataset.testid=name;input.checked=filters.has(name);label.append(input,document.createTextNode(name));input.onchange=()=>{filterChanges++;input.checked?filters.add(name):filters.delete(name);limit=params.has('lazy')?3:Infinity;render();};filterRoot.append(label);}
+  const list=filtered();main.querySelector('[role=heading]').textContent=`${list.length} results`;
+  const grid=main.querySelector('[data-testid="categoryOffersSectionContainer"]');
+  list.slice(0,limit).forEach((o,i)=>grid.append(tile(o,i,list.length)));
+  if(!list.length){const zero=document.createElement('h3');zero.dataset.testid='no-offers-title-text';zero.textContent="We couldn't find a match";grid.append(zero);}
+  // A partially mounted result list with room to scroll, without duplicating offers.
+  if(params.has('lazy') && limit<list.length){const spacer=document.createElement('div');spacer.style.height='700px';main.append(spacer);}
+ }
+}
+const scroller=params.get('layout')==='nested'?viewport:window;
+scroller.addEventListener('scroll',()=>{if(finished || path()!==category)return;scrolls++;if(params.has('lazy') && limit<filtered().length){limit+=3;render();}});
+const fakeHistory={back(){detail=null;hash=category+'?accountId=test'+account+'&offerCategoryName=ALL';if(params.has('reset')){filters.clear();filters.add('Online');}limit=params.has('lazy')?3:Infinity;render();}};
+const runtime={onMessage:{addListener(){},removeListener(){}},async sendMessage(m){
+ messages.push(JSON.parse(JSON.stringify(m)));if(m.type==='CATALOG')catalog.push(JSON.parse(JSON.stringify(m)));
+ if(m.type==='FINISH'){
+  finished=true;const detailed=catalog.filter(m=>m.diagnostic),ids=new Set(detailed.map(m=>m.accountIdentity+':'+m.records[0].offerId));
+  const expectedActivations=params.has('allAdded')?0:3,expectedReads=mode==='full'?23:expectedActivations;
+  const checks={completed:m.phase==='complete',activations:activations===expectedActivations,details:reads===expectedReads,uniqueDetails:ids.size===expectedReads,noExistingReadsInQuick:unexpectedReads===0,noOfferScrolling:offerScrolls===0,domains:detailed.every(m=>m.records[0].domains.includes('example.com')),allAccounts:m.results.length===3,zeroRemaining:mode==='full' || m.results.slice(1).every(r=>r.remaining===0),noScrollWhenFullyMounted:params.has('lazy') || scrolls===0};
+  checks.pickerRecovery=!params.has('pickerRace') || (pickerDismissals>0 && messages.some(m=>m.message==='Retry opening Chase account selector'));
+  const result={pickerDismissals,pass:Object.values(checks).every(Boolean),checks,phase:m.phase,message:m.message,mode,activations,reads,scrolls,offerScrolls,filterChanges,detailsStored:detailed.length,results:m.results};
+  report.textContent=JSON.stringify(result,null,2);report.dataset.done='true';document.title=result.pass?'PASS — Chase category fixture':'FAIL — Chase category fixture';
+ }
+ return {ok:true,value:{accepted:true}};
+}};
+window.__offerCompanionMode=mode;window.__offerCompanionRunId='fixture';window.__offerCompanionAttemptId='test';
+render();
+fetch('../../extension/runner.js').then(r=>r.text()).then(source=>new Function('location','history','chrome','Date','setTimeout',source)(fakeLocation,fakeHistory,{runtime},class extends Date{static now(){return tick;}},(fn,ms)=>{tick+=ms;return setTimeout(fn,Math.min(ms,30));}));
+</script>

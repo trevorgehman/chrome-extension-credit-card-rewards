@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>Amex loading regression fixture</title>
+<style>body{font:16px sans-serif;margin:24px}button{padding:12px;margin:8px}#report{white-space:pre-wrap}.hidden{display:none}</style>
+<button data-testid="simple_switcher_combobox" aria-expanded="false">Example Card 1</button>
+<div id="simple-switcher-listbox" hidden></div>
+<main id="axp-offers-container"></main><pre id="report">Running synthetic Amex test…</pre>
+<script src="../../extension/catalog.js"></script><script src="../../extension/amex-catalog.js"></script>
+<script>
+// Synthetic UI: no bank requests, sign-in data, or extension storage.
+const params=new URLSearchParams(location.search),scenario=params.get('scenario') || 'grid';
+const root=document.querySelector('main'),report=document.querySelector('#report'),picker=document.querySelector('[data-testid="simple_switcher_combobox"]'),menu=document.querySelector('#simple-switcher-listbox');
+let card=0,view='grid',opened=false,clock=0,activations=0,inspections=0,viewClicks=0;
+const added=[false,false];
+const route={origin:'https://global.americanexpress.com',pathname:'/offers',get href(){return this.origin+this.pathname+'?opaqueAccountId=example'+card;}};
+const empty=()=>scenario==='empty-first' && card===0;
+picker.onclick=()=>{menu.hidden=!menu.hidden;picker.setAttribute('aria-expanded',String(!menu.hidden));};
+for(let i=0;i<2;i++){
+ const option=document.createElement('button');option.id='combo-example'+i;option.dataset.testid='simple_switcher_product_option_CARD_PRODUCT_'+i;option.textContent='Example Card '+(i+1);option.setAttribute('aria-label',option.textContent);
+ option.onclick=()=>{card=i;view='grid';picker.textContent=option.textContent;menu.hidden=true;picker.setAttribute('aria-expanded','false');render();};menu.append(option);
+}
+function render(){
+ root.innerHTML='<div data-testid="addedToCardContainer"><h2>You haven’t added any offers to your Card</h2><a id="added-view-more-header" href="/offers/enrolled?opaqueAccountId=example'+card+'">View All</a></div><section data-testid="recommendedOffersContainer"><h2>Recommended Offers</h2></section>';
+ const scope=root.querySelector('section');
+ const toList=document.createElement('button');toList.setAttribute('aria-label','list_view');toList.textContent='List view';toList.onclick=()=>{viewClicks++;if(scenario!=='stuck'){view='list';render();}};scope.append(toList);
+ if(empty() || added[card]){const notice=document.createElement('p');notice.dataset.testid='noOffersComponent';notice.textContent='No available offers';scope.append(notice);return;}
+ const list=document.createElement('div');list.dataset.testid='listViewContainer';list.className=view==='list'?'':'hidden';scope.append(list);
+ list.innerHTML='<article class="listViewRow"><h3>Example Merchant</h3><div data-testid="overflowTextContainer">Example Merchant</div><div data-testid="overflowTextContainer">Earn $10</div><p>Expires 12/31/27 </p><button data-testid="merchantOfferDetailsLink">View details</button><button data-testid="merchantOfferListAddButton">Add to Card</button></article>';
+ list.querySelector('[data-testid="merchantOfferDetailsLink"]').onclick=()=>{inspections++;opened=true;showDetail();};
+}
+function showDetail(){
+ const dialog=document.createElement('section');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-labelledby','detailsModal');
+ dialog.innerHTML='<header><span>Example Merchant</span><button>Close</button></header><div data-testid="infoSection">Get $10 back at example.com.</div><a data-testid="merchantLink" href="https://example.com/">Shop</a><button data-testid="addToCardBtn">Add to Card</button>';
+ dialog.querySelector('header button').onclick=()=>{opened=false;dialog.remove();render();};
+ dialog.querySelector('[data-testid="addToCardBtn"]').onclick=()=>{activations++;added[card]=true;const success=document.createElement('p');success.dataset.testid='enrolledMsg';success.dataset.status='success';success.textContent='Added to Card';dialog.querySelector('[data-testid="addToCardBtn"]').replaceWith(success);};root.append(dialog);
+}
+const runtime={onMessage:{addListener(){},removeListener(){}},async sendMessage(m){if(m.type==='FINISH')report.textContent=JSON.stringify({scenario,phase:m.phase,message:m.message,activations,inspections,viewClicks,results:m.results},null,2);return {ok:true,value:{accepted:true}};}};
+window.__offerCompanionRunId='fixture';window.__offerCompanionMode='quick';render();
+fetch('../../extension/amex-runner.js').then(r=>r.text()).then(source=>new Function('location','chrome','Date','setTimeout',source)(route,{runtime},class extends Date{static now(){return clock;}},(fn,ms)=>{clock+=ms;return setTimeout(fn,Math.min(ms,30));}));
+</script>

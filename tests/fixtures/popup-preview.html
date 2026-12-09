@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Offer Companion UI test</title>
+<script>
+// Synthetic UI preview with the production panel files. Never touches extension
+// storage, bank tabs or user data. Backend reset/navigation have separate tests.
+const listeners=[],params=new URLSearchParams(location.search),offers={};
+for(let i=0;i<83;i++){const amex=i%3===0;offers['offer-'+i]={issuer:amex?'amex':'chase',accountKey:amex?'b':i%2?'a':'c',accountLabel:amex?'Example Amex (...10001)':i%2?'Example Chase (...1234)':'Example Ink (...5678)',merchant:['Example store','Sample shop','Demo travel'][i%3]+' '+i,summary:i%2?'10% cash back · max $30':'Spend $100, get $20 back',expirationDate:'2099-12-31',domains:['example.com'],activated:true,rawTerms:'Spend at least $100. Maximum reward $20. Online purchases only.'};}
+let previewStored={offerCatalog:{offers},accountInventory:{zero:{issuer:'chase',name:'Empty account (...9999)'}}};
+let previewHost='example.test',previewRun=params.has('running')?{issuer:'chase',phase:'running',hasCache:true,hasDebug:true,accountsTotal:2,accounts:[{name:'Example Chase (...1234)'},{name:'Example Ink (...5678)'}],message:'Adding synthetic offers',results:[{card:'Example Chase (...1234)',phase:'running',added:2,detailsInspected:2,expected:9}]}:{phase:'attention',message:'Synthetic test log available.',results:[],hasDebug:true,hasCache:true};
+const notify=(changes,area)=>listeners.forEach(fn=>fn(changes,area));
+const previewErrors=[];
+addEventListener('error',event=>{previewErrors.push(event.message);document.body.dataset.errors=JSON.stringify(previewErrors);});
+Object.defineProperty(navigator,'clipboard',{value:{async writeText(text){if(params.has('clipboardFail'))throw new Error('Test clipboard failure');document.body.dataset.copied=text;}}});
+window.chrome={sidePanel:{async close(){document.body.dataset.closed='true';}},runtime:{async sendMessage(msg){
+ if(msg.type==='SITE_OFFERS')return {ok:true,value:{host:previewHost,offers:[],merchants:[]}};
+ if(msg.type==='DEBUG')return {ok:true,value:JSON.stringify({version:'test',message:'Synthetic debug log'})};
+ if(msg.type==='CLEAR_ALL'){
+  const old=previewStored,oldRun=previewRun;previewStored={};previewRun={phase:'idle',results:[],hasDebug:false,hasCache:false};
+  notify({run:{oldValue:oldRun}},'session');notify(Object.fromEntries(Object.entries(old).map(([k,v])=>[k,{oldValue:v}])),'local');
+  document.body.dataset.cleared='true';
+ }
+ if(msg.type==='OPEN_CHASE' || msg.type==='OPEN_AMEX'){previewHost=msg.type==='OPEN_CHASE'?'secure.chase.com':'global.americanexpress.com';document.body.dataset.action=msg.type;}
+ if(msg.type==='START' || msg.type==='START_AMEX'){document.body.dataset.action=msg.type;previewRun={phase:'running',issuer:msg.type==='START'?'chase':'amex',results:[],hasDebug:true};}
+ if(msg.type==='STOP')previewRun={...previewRun,phase:'stopped'};
+ return {ok:true,value:structuredClone(previewRun)};
+}},storage:{local:{async get(){return structuredClone(previewStored);}},onChanged:{addListener(fn){listeners.push(fn);}}}};
+fetch('../../extension/popup.html').then(r=>r.text()).then(html=>{
+ const source=html.replace('href="popup.css"','href="../../extension/popup.css"').replaceAll('src="icons/','src="../../extension/icons/').replace(/<script src="([^"]+)"/g,'<script src="../../extension/$1"');
+ document.open();document.write(source);document.close();
+});
+</script>
